@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import Nav from './Nav.jsx';
 
+// Google Books API key from .env.local (locally) or Netlify environment variables.
+// Without a key Google rejects requests with 429 (quota exceeded).
+const API_KEY = import.meta.env.VITE_GOOGLE_BOOKS_KEY;
+
 const BookLibrary = ({ user, pStyles }) => {
     const [thisUser, setThisUser] = user;
     const [booksList, setBooksList] = useState([]);
@@ -10,6 +14,13 @@ const BookLibrary = ({ user, pStyles }) => {
         const prevSearch = async () => {
             setIsLoading(true);
             const data = await fetchData(thisUser.previousSearch);
+
+            // Request failed or nothing found: stop instead of crashing on data.items
+            if (!data || !data.items) {
+                setIsLoading(false);
+                return;
+            }
+
             const books = [];
             let bookCount = 1;
             for (const book of data.items) {
@@ -19,7 +30,7 @@ const BookLibrary = ({ user, pStyles }) => {
 
                     const obj = {
                         title: title,
-                        src: volumeInfo.imageLinks.thumbnail,
+                        src: volumeInfo.imageLinks?.thumbnail, // some books have no cover
                         author: volumeInfo.authors !== undefined ? volumeInfo.authors[0] : "",
                         isSelected: ([...thisUser.titleList[0], ...thisUser.titleList[1]].includes(title)) ? true : false,
                         isRead: title in thisUser.titleList[0] ? true : false
@@ -40,21 +51,31 @@ const BookLibrary = ({ user, pStyles }) => {
 
     }, []);
 
+    // Returns the API response, or null if the request failed
     const fetchData = async (searchTerm) => {
         try {
-            const response = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${searchTerm}`);
-            const data = await response.json();
+            // encodeURIComponent keeps spaces and symbols like & from breaking the URL
+            const response = await fetch(
+                `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(searchTerm)}&key=${API_KEY}`
+            );
 
-            return data;
+            // fetch does not throw on HTTP errors (429, 400...), so check the status manually
+            if (!response.ok) {
+                throw new Error(`Request failed: ${response.status}`);
+            }
+
+            return await response.json();
         } catch (error) {
-            console.log(error)
+            console.log(error);
+            return null;
         }
     }
 
     const handleSubmit = async (e) => {
         e.preventDefault()
         const data = await fetchData(e.target.book.value);
-        if(data.totalItems === 0) {
+        // Request failed or nothing found
+        if (!data || !data.items) {
             return;
         }
 
@@ -70,7 +91,7 @@ const BookLibrary = ({ user, pStyles }) => {
     
                 const obj = {
                     title: title,
-                    src: volumeInfo.imageLinks.thumbnail,
+                    src: volumeInfo.imageLinks?.thumbnail, // some books have no cover
                     author: volumeInfo.authors !== undefined ? volumeInfo.authors[0] : "",
                     isSelected: ([...thisUser.titleList[0], ...thisUser.titleList[1]].includes(title))? true : false,
                     isRead: title in thisUser.titleList[0] ? true : false
