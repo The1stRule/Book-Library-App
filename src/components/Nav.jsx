@@ -52,7 +52,7 @@ const Nav = ({ setThisUser }) => {
                 </div>
                 <div className="nav-item">
                     <i className="fa-regular fa-comments"></i>
-                    <p>Suppot</p>
+                    <p>Support</p>
                 </div>
                 <div className="nav-item">
                     <i className="fa-solid fa-arrow-right-to-bracket"></i>
